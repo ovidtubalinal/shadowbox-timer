@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shadowbox Round Timer</title>
+<meta name="theme-color" content="#121315">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: ring-clock scoreboard on top, the live round's step diagram under it, round rail on the right */
+:root{
+  --bg:#121315; --panel:#1b1d20; --line:#2c2f34; --fg:#eceae6; --muted:#9a9ea6;
+  --fight:#e5483b; --rest:#3d8fd6; --warm:#e0a531; --done:#4fb37a;
+  --phase:var(--warm);
+  --f-display:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
+  --f-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--phase);outline-offset:2px}
+.app{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+/* top bar */
+.bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.brand{font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:.04em;text-transform:uppercase;margin-right:auto}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{background:none;border:0;padding:6px 12px;border-radius:7px;color:var(--muted);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--line);color:var(--fg)}
+.seg button small{display:block;font-size:11px;color:var(--muted);font-weight:400;line-height:1.1}
+.opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted);font-size:13px}
+.opts label{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+.opts select{background:transparent;border:0}
+.opts select option{background:var(--panel)}
+.opts input{accent-color:var(--phase)}
+/* clock */
+.clock{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px 20px;position:relative;overflow:hidden}
+.clock::before{content:"";position:absolute;inset:0 0 auto;height:6px;background:var(--phase)}
+.ctop{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.phase{font-family:var(--f-display);font-weight:700;font-size:clamp(26px,4vw,40px);letter-spacing:.08em;text-transform:uppercase;color:var(--phase)}
+.rcount{font-family:var(--f-display);font-weight:600;font-size:clamp(20px,2.6vw,28px);color:var(--muted);font-variant-numeric:tabular-nums}
+.rcount b{color:var(--fg)}
+.time{font-family:var(--f-display);font-weight:600;font-size:clamp(96px,19vw,240px);line-height:.9;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin:8px 0 6px;transition:color .2s}
+.clock.warn .time{color:var(--phase)}
+.pips{display:flex;gap:5px;margin:4px 0 14px}
+.pip{flex:1;height:8px;border-radius:4px;background:var(--line);position:relative;overflow:hidden}
+.pip.done{background:var(--muted)}
+.pip .fill{position:absolute;inset:0;width:0;background:var(--phase)}
+.pip.sharp{box-shadow:inset 0 -2px 0 var(--fight)}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 16px;font-weight:600}
+.btn.main{background:var(--phase);border-color:var(--phase);color:#111;min-width:140px;font-size:17px}
+.btn:hover{border-color:var(--muted)}
+.keys{color:var(--muted);font-size:12px;align-self:center;margin-left:auto}
+.alert{position:absolute;right:18px;top:20px;background:var(--fight);color:#fff;font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:.06em;padding:4px 12px;border-radius:8px;text-transform:uppercase;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.alert{animation:none}}
+/* round card */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px;margin-top:20px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.rtitle{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px}
+.rtitle h2{font-family:var(--f-display);font-weight:700;font-size:clamp(28px,3.6vw,44px);line-height:1;margin:0;text-wrap:balance}
+.tag{font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--muted)}
+.tag.sharp{border-color:var(--fight);color:var(--fight)}
+.steps{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch;gap:10px;margin-bottom:16px}
+.step{border:1.5px solid var(--line);border-radius:12px;padding:14px 12px;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:4px;background:var(--bg)}
+.step .n{font-family:var(--f-display);font-size:13px;color:var(--muted);letter-spacing:.1em}
+.step b{font-family:var(--f-display);font-weight:600;font-size:clamp(20px,2.4vw,28px);line-height:1.05}
+.step span{color:var(--muted);font-size:14px}
+.arrow{align-self:center;color:var(--phase);font-size:26px;font-weight:700}
+@media (max-width:560px){.steps{grid-template-columns:1fr}.arrow{transform:rotate(90deg);justify-self:center;line-height:.6}}
+.points{margin:0;padding-left:20px;columns:2;column-gap:28px}
+.points li{margin-bottom:6px;break-inside:avoid}
+@media (max-width:700px){.points{columns:1}}
+.restnote{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--rest) 16%,transparent);color:var(--fg)}
+/* rail */
+.rail{display:flex;flex-direction:column;gap:14px;min-width:0}
+.guard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.guard h3{margin:2px 0 8px;font-family:var(--f-display);font-size:22px;font-weight:700}
+.guard ul{margin:0;padding-left:18px;font-size:13.5px;color:var(--muted)}
+.guard li{margin-bottom:4px}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:2px}
+.ri{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;background:none;border:0;border-radius:9px;padding:7px 8px;color:var(--muted)}
+.ri:hover{background:var(--bg)}
+.ri .no{font-family:var(--f-display);font-weight:700;font-size:18px;text-align:center}
+.ri .nm{color:var(--fg);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ri .t{font-size:11px}
+.ri.sharp .t{color:var(--fight);font-weight:600}
+.ri.past{opacity:.45}
+.ri.cur{background:var(--bg);box-shadow:inset 3px 0 0 var(--phase)}
+.ri.cur .no{color:var(--phase)}
+.foot{color:var(--muted);font-size:12.5px;padding:0 4px}
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <div class="bar">
+    <div class="brand">Shadowbox Timer</div>
+    <div class="seg" id="days" role="group" aria-label="Session day"></div>
+    <div class="opts">
+      <label for="week">Week <select id="week"><option value="1">1–2</option><option value="3">3–4</option><option value="5">5+</option></select></label>
+      <label for="roundLen">Round <select id="roundLen"><option value="120">2:00</option><option value="180" selected>3:00</option></select></label>
+      <label for="restLen">Rest <select id="restLen"><option value="30">0:30</option><option value="45">0:45</option><option value="60" selected>1:00</option></select></label>
+      <label for="warmup"><input type="checkbox" id="warmup" checked> Warm-up 5:00</label>
+      <label for="sound"><input type="checkbox" id="sound" checked> Bells</label>
+    </div>
+  </div>
+
+  <main style="min-width:0">
+    <section class="clock" id="clock" aria-live="polite">
+      <div class="ctop"><div class="phase" id="phase">Ready</div><div class="rcount" id="rcount"></div></div>
+      <div class="time" id="time">5:00</div>
+      <div class="pips" id="pips"></div>
+      <div class="ctrl">
+        <button class="btn main" id="go">Start</button>
+        <button class="btn" id="prev" aria-label="Previous segment">◀ Back</button>
+        <button class="btn" id="next" aria-label="Skip segment">Skip ▶</button>
+        <button class="btn" id="reset">Reset</button>
+        <button class="btn" id="fs">Fullscreen</button>
+        <span class="keys">Space start/pause · ← → back/skip</span>
+      </div>
+      <div class="alert" id="alert" hidden>Fast 1-2s</div>
+    </section>
+
+    <section class="card" id="card"></section>
+  </main>
+
+  <aside class="rail">
+    <div class="guard" id="guard"></div>
+    <div class="list" id="list"></div>
+    <div class="foot">Bells: 3 rings start a round, 1 long ring ends it. Two knocks = 10 seconds left (round or rest). Beeps count down the last 3 seconds of rest. Two quick beeps = last 30 s of a Sharp round.</div>
+  </aside>
+</div>
+
+<script>
+const DATA = {"tue": {"day": "Tuesday", "style": "Peekaboo", "guard": "Peekaboo guard", "guardPoints": ["Stance: more square-on than standard, knees bent deeper (a crouch), weight slightly forward on the balls of the feet.", "Hands: gloves at the cheekbones, palms facing slightly forward.", "Elbows: tight to the ribs, covering the body.", "Chin: tucked. Eyes up through the gloves.", "The head is never still for more than about a second."], "rounds": [{"name": "Footwork in high guard", "tag": "Tech", "steps": [["Step-drag", "all four directions"], ["Light bounce", "on the balls of the feet"], ["Pivot every 20–30 s", "quarter-turn, back foot"]], "points": ["Short step-drag steps in all directions: forward (front foot first), back (back foot first), left, right.", "Light bounce on the balls of the feet. Every 20–30 s, pivot: turn on the ball of the front foot and swing the back foot about a quarter-turn.", "**Check:** keep the same crouch height the whole time. Don't stand up between steps."]}, {"name": "Head movement only", "tag": "Tech", "steps": [["Slip", "one head-width, bend knees"], ["Slip-slip", "left-right, quick"], ["Weave", "U shape under a hook"]], "points": ["**Slip left / slip right:** move the head about one head-width to the side by bending the knees and turning the shoulders slightly. Eyes stay forward.", "**Slip-slip:** left then right (or right then left) in quick succession.", "**Weave:** bend the knees and move the head in a U shape under an imaginary hook, coming up on the other side. Then weave back.", "Keep a continuous rhythm: slip, slip, weave, slip, weave…", "**Mistake to avoid:** bending at the waist or dropping the eyes to the floor."]}, {"name": "Slip → counter", "tag": "Tech", "steps": [["Slip right → 3-2", "hook, then cross"], ["Slip left → 2-3", "cross, then hook"], ["Slip left → 6-3", "uppercut, then hook"]], "points": ["Slip right → 3-2 (lead hook, cross).", "Slip left → 2-3 (cross, lead hook).", "Slip left → 6-3 (rear uppercut, lead hook).", "Rotate through the three. Back to guard and a step after each.", "The counter starts the moment the slip ends — no pause."]}, {"name": "Weave → counter", "tag": "Tech", "steps": [["Weave under a hook", "knees bend, U shape"], ["Come up with 3-2", "or 2-3 the other way"], ["Back to guard", "stay in the crouch"]], "points": ["Weave under an imaginary hook → come up with 3-2.", "Weave back the other way → come up with 2-3.", "Punches are short and come from the crouch; don't stand up to throw them."]}, {"name": "Entries", "tag": "Tech", "steps": [["Slip-slip in", "small step with each slip"], ["3b-3 or 6-3-2", "once you’re close"], ["Get out", "step out or pivot off"]], "points": ["Slip-slip while stepping in: each slip comes with a small forward step, closing the distance.", "Once close, throw 3b-3 (hook to the body, hook to the head) or 6-3-2.", "Then step out or pivot off.", "**Check:** hands stay at the cheeks during the whole entry."]}, {"name": "Peekaboo combos", "tag": "Tech", "steps": [["Combo", "2-3-2 · 6-3-2 · 3b-3-2"], ["Hands to cheeks", "elbows close, no looping"], ["Slip or weave", "before the next combo"]], "points": ["2-3-2 · 6-3-2 · 3b-3-2 · 1-2-3b-3", "Short, compact punches from the crouch. Elbows stay close; no looping.", "Hands back to the cheeks after every combo, then add a slip or weave before the next one."]}, {"name": "Continuous pressure", "tag": "Sharp", "steps": [["Slip or weave", "non-stop"], ["3-punch combo", "counters from R3–6"], ["Move", "then repeat"]], "points": ["Non-stop: slip or weave, then a 3-punch combo, then move. Repeat.", "Mix the counters from rounds 3–6.", "Last 30 s: fast 1-2s with hands back to guard after every punch.", "If form breaks down, slow down."]}, {"name": "Combo → angle", "tag": "Tech", "steps": [["Any R6 combo", "short and compact"], ["Pivot or step off", "at 45°"], ["Face them again", "and go again"]], "points": ["Any combo from round 6, then immediately pivot or step off at 45°.", "After the angle change, face the imaginary opponent again and go again.", "Never finish a combo still standing straight in front of them."]}, {"name": "Dempsey roll intro", "tag": "Tech, slow", "steps": [["Weave a figure-8", "driven by the legs"], ["Lead hook (3)", "end of one side"], ["Rear hook (4)", "end of the other side"]], "points": ["Weave side to side in a continuous figure-8 (sideways 8) driven by the legs.", "At the end of each side, throw a hook: lead hook (3), then rear hook (4).", "50% speed. Balance first, speed later. If you lose balance, go back to plain weaving for a few reps."]}, {"name": "Freestyle Peekaboo", "tag": "Tech", "steps": [["Head movement", "slips and weaves"], ["Entries and combos", "controlled pace"], ["Exit", "guard up or at an angle"]], "points": ["Use anything from today at a controlled pace: head movement, entries, combos, angles.", "End every exchange back in guard or stepping off at an angle."]}]}, "thu": {"day": "Thursday", "style": "Philly Shell", "guard": "Shell position", "guardPoints": ["Stance: more side-on than standard, knees bent, slightly more weight on the back foot (about 55–60%).", "Front hand: low, resting across the stomach and lower ribs.", "Front shoulder: raised, chin tucked down behind it.", "Back hand: at the chin, palm slightly open and facing forward, ready to catch.", "Back elbow: tight to the side, covering the right side of the body.", "Eyes forward on the imaginary opponent the whole time."], "rounds": [{"name": "Footwork in the shell", "tag": "Tech", "steps": [["Half-step in", "front foot first"], ["Half-step out", "back foot first"], ["Pivot every 20–30 s", "on the ball of front foot"]], "points": ["Half-steps in and out (10–15 cm): front foot first going in, back foot first going out. Small, sharp, uneven rhythm.", "Sideways steps: left = front foot first, right = back foot first.", "Every 20–30 s, pivot on the ball of the front foot, back foot swinging about a quarter-turn.", "**Check:** stay side-on and keep the front shoulder up while moving."]}, {"name": "Low-hand jab + catch", "tag": "Tech", "steps": [["Jab from the stomach", "straight up to face height"], ["Catch their jab", "back palm at your own face"], ["Jab right back", "return on the same line"]], "points": ["**Jab from low:** snap it straight out from the stomach, travelling up to face height. Turn the fist over at the end. Return along the same line back to the stomach.", "Singles and doubles, some with a half-step in.", "**Catch:** imagine their jab coming. Catch it with the back palm right in front of your own face (don't reach out), then fire your jab immediately.", "Pattern: 2–3 jabs → catch-jab → repeat.", "**Mistake to avoid:** pawing the jab or letting it swing out sideways. It must be fast and straight."]}, {"name": "Shoulder roll → 2", "tag": "Tech", "steps": [["Their cross comes", "aimed at your face"], ["Roll right", "shoulder up, weight back"], ["Unwind into 2", "cross from the turn"]], "points": ["Imagine their cross coming at your face.", "Turn the upper body slightly to the right, raise the front shoulder and shift weight onto the back leg. The punch slides off the shoulder.", "That turn loads the back hand: unwind straight into a cross (2).", "Reset to the shell. Repeat at different rhythms.", "**Mistakes to avoid:** turning too far (back facing them), dropping the eyes, straightening the legs."]}, {"name": "Pull counter", "tag": "Tech", "steps": [["Their jab comes", "aimed at your face"], ["Pull back a few cm", "head over back knee"], ["Push off, fire 2", "as their jab retracts"]], "points": ["Imagine their jab. Shift weight to the back leg and lean back slightly — head stays over the back knee, never behind it.", "Their jab falls short. As it pulls back, push off the back leg and fire a cross (2).", "Back hand stays at the chin during the lean. Only lean a few centimetres.", "Add a half-step out before some of the pulls."]}, {"name": "Shoulder roll → 2-3-2", "tag": "Tech", "steps": [["Shoulder roll", "same as round 3"], ["2-3-2", "short hook, elbow level"], ["Reset", "shell or half-step out"]], "points": ["Same roll as round 3, then cross, lead hook, cross.", "Lead hook: turn the front foot, elbow level with the fist, keep it short.", "After the last cross, back to the shell or half-step out.", "Accuracy over speed."]}, {"name": "Check hook", "tag": "Tech", "steps": [["They rush in", "straight at you"], ["Lead hook (3)", "pivot on the front foot"], ["Finish at an angle", "guard back up"]], "points": ["Imagine them rushing straight at you.", "Throw a lead hook (3) while pivoting on the ball of the front foot, back foot swinging around, so you turn out of their path.", "Finish at an angle to them with the guard back up.", "Every 10–15 s. Footwork and jabs in between."]}, {"name": "Mixed defense → counters", "tag": "Sharp", "steps": [["Defend", "catch, roll or pull"], ["Counter", "jab, 2, or 2-3-2"], ["Last 30 s", "fast 1-2s, back to guard"]], "points": ["Keep switching: catch → jab · shoulder roll → 2 or 2-3-2 · pull → 2", "Last 30 s: fast 1-2s, hands back to guard after every punch.", "If form breaks down, slow down."]}, {"name": "Body work", "tag": "Tech", "steps": [["Shot to left ribs", "front arm and elbow take it"], ["2b", "cross to the body"], ["3b-2", "body hook, head cross"]], "points": ["Imagine a punch to your left ribs. The low front arm and elbow take it; tighten the stomach.", "Counter: 2b (cross to the body), then 3b-2 (lead hook to the body, cross to the head).", "Bend the knees to go to the body. Come back up into the shell after each combo."]}, {"name": "Guard switching", "tag": "Tech", "steps": [["Long: standard guard", "jab in"], ["Mid: Philly Shell", "rolls, pulls, counters"], ["Close: Peekaboo", "short hooks, uppercuts"]], "points": ["Long range, coming in: standard guard (both hands up), jab in.", "Mid-range: the shell — rolls, pulls, counters.", "Close range: Peekaboo high guard — short hooks and uppercuts.", "Cycle: come in → work mid-range → get close → step out at an angle. Make each guard change clean and deliberate."]}, {"name": "Freestyle shell", "tag": "Tech", "steps": [["Mix today’s work", "controlled pace"], ["Finish the exchange", "back in the shell"], ["Or step off", "at an angle"]], "points": ["Anything from today at a controlled pace.", "Finish every exchange back in the shell or stepping off at an angle."]}]}, "sat": {"day": "Saturday", "style": "Fundamentals", "guard": "Standard guard", "guardPoints": ["Feet about shoulder-width apart, front foot pointing roughly forward, back foot turned out about 45° with the heel slightly raised. Knees soft.", "Back hand at the chin. Front hand at eye level, about a fist's length in front of the face.", "Elbows in, covering the body. Chin down."], "rounds": [{"name": "Stance and footwork", "tag": "Tech", "steps": [["Step-drag", "4 directions, no crossing"], ["Pivot", "on the ball of front foot"], ["Step back and out", "at a 45° angle"]], "points": ["Step-drag in all directions: forward (front foot first), back (back foot first), left (front foot first), right (back foot first).", "Pivots on the ball of the front foot.", "Step back and out at 45° to take an angle.", "**Check:** stance width stays the same after every step."]}, {"name": "Jab only", "tag": "Tech", "steps": [["Shoulder up", "covers the chin"], ["Fist turns over", "at full extension"], ["Snap back", "same line, rear at chin"]], "points": ["Jab mechanics: front shoulder rises to cover the chin, fist turns over at the end, snaps back along the same line. Back hand stays at the chin.", "Variations: single · double (first one shorter) · jab to the body (bend the knees) · jab while stepping in · jab then step back."]}, {"name": "Straight punches", "tag": "Tech", "steps": [["1 Jab", "sets up the cross"], ["2 Cross", "back heel turns out"], ["Hip and shoulder", "rotate, front hand at face"]], "points": ["Cross mechanics: back heel turns out, hip and shoulder rotate, front hand stays at the face.", "Combos: 1-2 · 1-1-2 · 1b-2 · 1-2b.", "**Mistake to avoid:** leaning the head past the front knee on the cross."]}, {"name": "Hooks and uppercuts", "tag": "Tech", "steps": [["Hook", "elbow level, about 90°"], ["Uppercut", "dip, drive up with legs"], ["Combos", "1-2-3 · 2-3-2 · 1-6-3-2"]], "points": ["Hook: elbow level with the fist (about 90°), turn the front foot and hip with it. Short — it doesn't swing out wide.", "Uppercut: dip slightly toward the side of the punching hand, then drive up through the legs. Short range, palm facing you.", "Combos: 1-2-3 · 2-3-2 · 1-6-3-2."]}, {"name": "Defense only", "tag": "Tech", "steps": [["Parry the jab", "small tap, rear hand"], ["Block cross / hooks", "glove to face or temple"], ["Step back", "out of range, then in"]], "points": ["**Parry the jab:** small tap with the back hand, knocking it down or across. Don't reach out.", "**Block the cross:** front glove close to the face, absorbs it.", "**Block hooks:** glove to the temple, elbow up, tighten up.", "**Step back:** out of range, then back in.", "Mix them randomly."]}, {"name": "Defense → counter", "tag": "Tech", "steps": [["Parry or catch", "the jab"], ["Counter 1-2", "right away"], ["Block a hook", "counter with that hand"]], "points": ["Parry → 1-2.", "Catch the jab with the back palm → 1-2.", "Block a hook → counter with the same hand that blocked.", "Counter immediately after the defense, then back to guard."]}, {"name": "Combo → exit", "tag": "Tech", "steps": [["1-2-3", "jab, cross, hook"], ["Exit", "pivot or step out at 45°"], ["Face them again", "vary the exit each time"]], "points": ["1-2-3, then pivot out or step back and out at 45°.", "Face the imaginary opponent again and repeat.", "Vary the exit each time."]}, {"name": "Power 1-2s", "tag": "Sharp", "steps": [["1-2", "full hip rotation"], ["Back to guard", "after each pair"], ["Step or angle", "every few pairs"]], "points": ["Full hip rotation on every cross. Breathe out sharply.", "Hands back to guard after each pair. Step or angle every few pairs.", "Last 30 s: fast 1-2s."]}, {"name": "Body to head", "tag": "Tech in weeks 1–2, Sharp from week 3", "steps": [["Bend the knees", "to go to the body"], ["Body shot", "3b or 2b"], ["Up to the head", "3 or 3-2, then move"]], "points": ["1-2-3b-3 · 2b-3 · 3b-3-2.", "Bend the knees to go to the body; come back up for the head shots.", "Step or angle after each combo."]}, {"name": "Freestyle by range", "tag": "Tech", "steps": [["Long range", "standard guard"], ["Mid-range", "Philly Shell"], ["Close range", "Peekaboo"]], "points": ["Mix all three styles: standard guard at long range, Philly Shell at mid-range, Peekaboo up close.", "Controlled pace. Finish every exchange back in guard or stepping off at an angle."]}]}};
+const WARM = {name:"Warm-up", points:["Arm circles, hip circles, neck rolls.","Then 2 min of light bouncing and loose punches.","300–500 ml water and a banana 15–30 min before.","Mornings are stiffer: take the full 5 minutes."]};
+const $ = id => document.getElementById(id);
+const store = {get(k,d){try{const v=localStorage.getItem('sbt.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}}, set(k,v){try{localStorage.setItem('sbt.'+k,JSON.stringify(v))}catch(e){}}};
+
+// ---- settings
+const dayKeys = ['tue','thu','sat'];
+function defaultDay(){ const wd = new Date().getDay(); return wd===2?'tue':wd===4?'thu':wd===6?'sat':(wd<2||wd>6?'tue':wd<4?'thu':'sat'); }
+let S = {day: defaultDay(), week: store.get('week','1'), roundLen: +store.get('roundLen',180), restLen: +store.get('restLen',60), warmup: store.get('warmup',true), voice: store.get('voice',true), sound: store.get('sound',true)};
+$('week').value=S.week; $('roundLen').value=S.roundLen; $('restLen').value=S.restLen; $('warmup').checked=S.warmup; $('sound').checked=S.sound;
+
+function isSharp(r){ if(r.tag==='Sharp') return true; if(/Sharp from week 3/.test(r.tag)) return +S.week>=3; return false; }
+function tagText(r){ return isSharp(r)?'Sharp':(r.tag.includes('slow')?'Tech · slow':'Tech'); }
+
+// ---- plan of segments
+let plan=[], idx=0, remaining=0, running=false, endAt=0, timer=null, flags={};
+function build(){
+  const d = DATA[S.day]; plan=[];
+  if(S.warmup) plan.push({type:'warm', len:300});
+  d.rounds.forEach((r,i)=>{ plan.push({type:'round', r:i, len:S.roundLen}); if(i<d.rounds.length-1) plan.push({type:'rest', r:i+1, len:S.restLen}); });
+  plan.push({type:'done', len:0});
+}
+function reset(keepDay){ stop(); build(); idx=0; remaining=plan[0].len; flags={}; render(); }
+
+// ---- audio
+let ac=null;
+function ctx(){ if(!ac){ try{ ac=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(ac&&ac.state==='suspended') ac.resume(); return ac; }
+function bell(t0, dur=1.6, f=880){ const a=ctx(); if(!a||!S.sound) return; const now=a.currentTime+t0;
+  [1,2.76,5.4,8.93].forEach((m,i)=>{ const o=a.createOscillator(), g=a.createGain(); o.type='sine'; o.frequency.value=f*m;
+    g.gain.setValueAtTime(0.0001,now); g.gain.exponentialRampToValueAtTime([.5,.25,.12,.06][i],now+.005); g.gain.exponentialRampToValueAtTime(0.0001,now+dur/(1+i*.6));
+    o.connect(g).connect(a.destination); o.start(now); o.stop(now+dur); }); }
+function knock(t0){ const a=ctx(); if(!a||!S.sound) return; const now=a.currentTime+t0; const len=.08;
+  const buf=a.createBuffer(1,a.sampleRate*len,a.sampleRate), ch=buf.getChannelData(0); for(let i=0;i<ch.length;i++) ch[i]=(Math.random()*2-1)*Math.pow(1-i/ch.length,6);
+  const s=a.createBufferSource(); s.buffer=buf; const bp=a.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1800; bp.Q.value=3; const g=a.createGain(); g.gain.value=1.6;
+  s.connect(bp).connect(g).connect(a.destination); s.start(now); }
+function beep(t0,f=1000,dur=.12){ const a=ctx(); if(!a||!S.sound) return; const now=a.currentTime+t0; const o=a.createOscillator(), g=a.createGain(); o.type='square'; o.frequency.value=f;
+  g.gain.setValueAtTime(.12,now); g.gain.setValueAtTime(.0001,now+dur); o.connect(g).connect(a.destination); o.start(now); o.stop(now+dur+.02); }
+const sounds={ start(){bell(0,1.2);bell(.35,1.2);bell(.7,1.8)}, end(){bell(0,3,660)}, ten(){knock(0);knock(.18)}, tick(){beep(0,880)}, go(){beep(0,1320,.35)}, sharp(){beep(0,1100,.1);beep(.16,1100,.1)} };
+function say(t){}
+const speakName = s => s.replace(/→/g,' to ').replace(/\+/g,' and ').replace(/(\d)-(?=\d)/g,'$1, ');
+
+// ---- wake lock
+let lock=null; async function wake(on){ try{ if(on&&'wakeLock' in navigator&&!lock){ lock=await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>lock=null);} else if(!on&&lock){ await lock.release(); lock=null; } }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&running) wake(true); });
+
+// ---- engine
+function start(){ if(plan[idx].type==='done'){ reset(); }
+  ctx(); running=true; endAt=performance.now()+remaining*1000; enter(false); timer=setInterval(tick,100); wake(true); render(); }
+function stop(){ running=false; clearInterval(timer); timer=null; wake(false); }
+function pause(){ remaining=Math.max(0,(endAt-performance.now())/1000); stop(); render(); }
+function enter(announce=true){ const seg=plan[idx]; const key=idx+':enter'; if(flags[key]) return; flags[key]=1;
+  const d=DATA[S.day];
+  if(seg.type==='round'){ sounds.start(); const r=d.rounds[seg.r]; setTimeout(()=>say(`Round ${seg.r+1}. ${speakName(r.name)}.${isSharp(r)?' Sharp round.':''}`),1500); }
+  else if(seg.type==='rest'){ sounds.end(); const r=d.rounds[seg.r]; setTimeout(()=>say(`Rest. Next, round ${seg.r+1}, ${speakName(r.name)}.`),2600); }
+  else if(seg.type==='warm'){ say('Warm-up. Five minutes.'); }
+  else if(seg.type==='done'){ sounds.end(); say('Session done. Walk it off and stretch.'); stop(); }
+}
+function advance(dir=1){ const was=running; idx=Math.min(plan.length-1,Math.max(0,idx+dir)); remaining=plan[idx].len; flags[idx+':enter']=0;
+  for(const k in flags) if(k.startsWith(idx+':')) delete flags[k];
+  if(was){ endAt=performance.now()+remaining*1000; enter(); } render(); }
+function tick(){ const seg=plan[idx]; remaining=Math.max(0,(endAt-performance.now())/1000); const s=Math.ceil(remaining);
+  const f=k=>{ const key=idx+':'+k; if(flags[key]) return false; flags[key]=1; return true; };
+  if(seg.type==='round'){ const r=DATA[S.day].rounds[seg.r];
+    if(isSharp(r)&&s<=30&&seg.len>30&&f('sharp')){ sounds.sharp(); say('Last thirty. Fast one-twos.'); }
+    if(s<=10&&f('ten')) sounds.ten(); }
+  if((seg.type==='rest'||seg.type==='warm')&&s<=3&&s>=1&&f('b'+s)) sounds.tick();
+  if(seg.type==='rest'&&s<=10&&f('ten')) sounds.ten();
+  if(remaining<=0){ idx++; remaining=plan[idx].len; endAt=performance.now()+remaining*1000; enter(); }
+  render(); }
+
+// ---- render
+const fmt=s=>{ s=Math.ceil(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+const esc=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(\d) (s|min|cm)\b/g,'$1\u00a0$2');
+let lastCardKey='';
+function render(){
+  const d=DATA[S.day], seg=plan[idx];
+  const color={warm:'--warm',round:'--fight',rest:'--rest',done:'--done'}[seg.type];
+  document.documentElement.style.setProperty('--phase',`var(${color})`);
+  $('phase').textContent = {warm:'Warm-up',round:running?'Fight':'Round',rest:'Rest',done:'Done'}[seg.type] + (!running&&seg.type!=='done'?' · paused':'');
+  if(!running&&idx===0&&remaining===seg.len) $('phase').textContent = seg.type==='warm'?'Warm-up · ready':'Ready';
+  const rn = seg.type==='round'?seg.r+1:seg.type==='rest'?seg.r:0;
+  $('rcount').innerHTML = seg.type==='warm'?`${d.style}`:seg.type==='done'?`10 of 10`:`Round <b>${seg.type==='rest'?seg.r+1:rn}</b> of ${d.rounds.length}${seg.type==='rest'?' next':''}`;
+  $('time').textContent = fmt(remaining);
+  $('clock').classList.toggle('warn', seg.type==='round'&&remaining<=10&&remaining>0);
+  const r = seg.type==='round'?d.rounds[seg.r]:null;
+  $('alert').hidden = !(r&&isSharp(r)&&remaining<=30&&running);
+  $('go').textContent = running?'Pause':(seg.type==='done'?'Start again':(idx===0&&remaining===seg.len?'Start':'Resume'));
+  // pips
+  const pips=$('pips'); if(pips.children.length!==d.rounds.length){ pips.innerHTML=d.rounds.map(()=>'<div class="pip"><div class="fill"></div></div>').join(''); }
+  [...pips.children].forEach((p,i)=>{ const cur=seg.type==='round'&&seg.r===i; const past=(seg.type==='round'&&i<seg.r)||(seg.type==='rest'&&i<seg.r)||seg.type==='done';
+    p.className='pip'+(past?' done':'')+(isSharp(d.rounds[i])?' sharp':''); p.firstChild.style.width = cur?((1-remaining/seg.len)*100)+'%':'0'; });
+  // card
+  const showI = seg.type==='round'?seg.r: seg.type==='rest'?seg.r : seg.type==='warm'?-1 : -2;
+  const key=S.day+S.week+showI+seg.type;
+  if(key!==lastCardKey){ lastCardKey=key; $('card').innerHTML = cardHTML(seg,showI); }
+  // list
+  $('list').innerHTML = d.rounds.map((x,i)=>{ const cur=i===showI; const past=i< (seg.type==='done'?99:showI);
+    return `<button class="ri${cur?' cur':''}${past?' past':''}${isSharp(x)?' sharp':''}" data-r="${i}"><span class="no">${i+1}</span><span class="nm">${esc(x.name)}</span><span class="t">${tagText(x)}</span></button>`; }).join('');
+}
+function cardHTML(seg,i){
+  const d=DATA[S.day];
+  if(i===-1){ const r0=d.rounds[0], sh0=isSharp(r0);
+    const st0=r0.steps.map((s,k)=>`<div class="step"><span class="n">STEP ${k+1}</span><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div>`).join('<div class="arrow" aria-hidden="true">→</div>');
+    return `<div class="eyebrow">Before round 1</div><div class="rtitle"><h2>Warm-up</h2><span class="tag">5 min</span></div><ul class="points">${WARM.points.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>
+    <div style="border-top:1px solid var(--line);margin:18px 0 0;padding-top:16px"><div class="eyebrow">Up next · Round 1 of ${d.rounds.length}</div>
+    <div class="rtitle"><h2>${esc(r0.name)}</h2><span class="tag${sh0?' sharp':''}">${tagText(r0)}${sh0?' · 80–90%':' · 60–70%'}</span></div>
+    <div class="steps">${st0}</div><ul class="points">${r0.points.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`; }
+  if(i===-2) return `<div class="eyebrow">Session complete</div><div class="rtitle"><h2>${d.day} · ${d.style} done</h2></div><ul class="points"><li>3–5 min easy walking.</li><li>Stretch shoulders and hips.</li><li>SAVAS shake right away.</li><li>Breakfast within about 1 hour.</li></ul>`;
+  const r=d.rounds[i], sh=isSharp(r);
+  const steps=r.steps.map((s,k)=>`<div class="step"><span class="n">STEP ${k+1}</span><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div>`).join('<div class="arrow" aria-hidden="true">→</div>');
+  return `<div class="eyebrow">${seg.type==='rest'?'Up next · ':''}Round ${i+1} of ${d.rounds.length}</div>
+   <div class="rtitle"><h2>${esc(r.name)}</h2><span class="tag${sh?' sharp':''}">${tagText(r)}${sh?' · 80–90%':' · 60–70%'}</span></div>
+   ${seg.type==='rest'?'<p class="restnote">Walk, breathe slowly through the nose, and read the next round.</p>':''}
+   <div class="steps">${steps}</div>
+   <ul class="points">${r.points.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`;
+}
+function renderStatic(){
+  $('days').innerHTML = dayKeys.map(k=>`<button aria-pressed="${k===S.day}" data-d="${k}">${DATA[k].day.slice(0,3)}<small>${DATA[k].style}</small></button>`).join('');
+  const d=DATA[S.day]; $('guard').innerHTML=`<div class="eyebrow">Return here after every action</div><h3>${esc(d.guard)}</h3><ul>${d.guardPoints.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`;
+}
+
+// ---- events
+$('go').onclick=()=> running?pause():start();
+$('next').onclick=()=>advance(1); $('prev').onclick=()=>advance(-1);
+$('reset').onclick=()=>reset();
+$('fs').onclick=()=>{ try{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{}); }catch(e){} };
+$('days').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; S.day=b.dataset.d; lastCardKey=''; renderStatic(); reset(); };
+$('list').onclick=e=>{ const b=e.target.closest('.ri'); if(!b) return; const i=+b.dataset.r; const j=plan.findIndex(s=>s.type==='round'&&s.r===i); if(j<0) return; idx=j-1; advance(1); };
+['week','roundLen','restLen'].forEach(k=>$(k).onchange=e=>{ S[k]=k==='week'?e.target.value:+e.target.value; store.set(k,S[k]); lastCardKey=''; const wasIdx=idx; const cur=plan[idx]; build(); idx=Math.min(wasIdx,plan.length-1); if(!running) remaining=plan[idx].len; render(); });
+['warmup','sound'].forEach(k=>$(k).onchange=e=>{ S[k]=e.target.checked; store.set(k,S[k]); if(k==='warmup') reset(); });
+document.addEventListener('keydown',e=>{ if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT') return;
+  if(e.code==='Space'){ e.preventDefault(); running?pause():start(); } else if(e.key==='ArrowRight') advance(1); else if(e.key==='ArrowLeft') advance(-1); });
+
+renderStatic(); reset();
+</script>
+
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body>
+</html>
