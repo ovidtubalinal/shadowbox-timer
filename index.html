@@ -62,6 +62,7 @@ button{cursor:pointer}
 .btn:hover{border-color:var(--muted)}
 .keys{color:var(--muted);font-size:12px;align-self:center;margin-left:auto}
 .alert{position:absolute;right:18px;top:20px;background:var(--fight);color:#fff;font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:.06em;padding:4px 12px;border-radius:8px;text-transform:uppercase;animation:pulse 1s infinite}
+.alert.piv{background:var(--warm);color:#111}
 @keyframes pulse{50%{opacity:.55}}
 @media (prefers-reduced-motion:reduce){.alert{animation:none}}
 /* round card */
@@ -130,6 +131,7 @@ button{cursor:pointer}
         <span class="keys">Space start/pause · ← → back/skip</span>
       </div>
       <div class="alert" id="alert" hidden>Fast 1-2s</div>
+      <div class="alert piv" id="pivot" hidden>Pivot</div>
     </section>
 
     <section class="card" id="card"></section>
@@ -138,7 +140,7 @@ button{cursor:pointer}
   <aside class="rail">
     <div class="guard" id="guard"></div>
     <div class="list" id="list"></div>
-    <div class="foot">Bells: 3 rings start a round, 1 long ring ends it. Two knocks = 10 seconds left (round or rest). Beeps count down the last 3 seconds of rest. Two quick beeps = last 30 s of a Sharp round.</div>
+    <div class="foot">Bells: 3 rings start a round, 1 long ring ends it. Two knocks = 10 seconds left (round or rest). Beeps count down the last 3 seconds of rest. Two quick beeps = last 30 s of a Sharp round. Rising double chirp + PIVOT banner in Round 1 = pivot now (every 20–30 s).</div>
   </aside>
 </div>
 
@@ -158,7 +160,7 @@ function isSharp(r){ if(r.tag==='Sharp') return true; if(/Sharp from week 3/.tes
 function tagText(r){ return isSharp(r)?'Sharp':(r.tag.includes('slow')?'Tech · slow':'Tech'); }
 
 // ---- plan of segments
-let plan=[], idx=0, remaining=0, running=false, endAt=0, timer=null, flags={};
+let plan=[], idx=0, remaining=0, running=false, endAt=0, timer=null, flags={}; let pivotUntil=0;
 function build(){
   const d = DATA[S.day]; plan=[];
   if(S.warmup) plan.push({type:'warm', len:300});
@@ -180,7 +182,8 @@ function knock(t0){ const a=ctx(); if(!a||!S.sound) return; const now=a.currentT
   s.connect(bp).connect(g).connect(a.destination); s.start(now); }
 function beep(t0,f=1000,dur=.12){ const a=ctx(); if(!a||!S.sound) return; const now=a.currentTime+t0; const o=a.createOscillator(), g=a.createGain(); o.type='square'; o.frequency.value=f;
   g.gain.setValueAtTime(.12,now); g.gain.setValueAtTime(.0001,now+dur); o.connect(g).connect(a.destination); o.start(now); o.stop(now+dur+.02); }
-const sounds={ start(){bell(0,1.2);bell(.35,1.2);bell(.7,1.8)}, end(){bell(0,3,660)}, ten(){knock(0);knock(.18)}, tick(){beep(0,880)}, go(){beep(0,1320,.35)}, sharp(){beep(0,1100,.1);beep(.16,1100,.1)} };
+function sweep(t0){ const a=ctx(); if(!a||!S.sound) return; const now=a.currentTime+t0; const o=a.createOscillator(), g=a.createGain(); o.type='triangle'; o.frequency.setValueAtTime(600,now); o.frequency.exponentialRampToValueAtTime(1500,now+.16); g.gain.setValueAtTime(.0001,now); g.gain.exponentialRampToValueAtTime(.35,now+.02); g.gain.exponentialRampToValueAtTime(.0001,now+.2); o.connect(g).connect(a.destination); o.start(now); o.stop(now+.22); }
+const sounds={ pivot(){sweep(0);sweep(.24)}, start(){bell(0,1.2);bell(.35,1.2);bell(.7,1.8)}, end(){bell(0,3,660)}, ten(){knock(0);knock(.18)}, tick(){beep(0,880)}, go(){beep(0,1320,.35)}, sharp(){beep(0,1100,.1);beep(.16,1100,.1)} };
 function say(t){}
 const speakName = s => s.replace(/→/g,' to ').replace(/\+/g,' and ').replace(/(\d)-(?=\d)/g,'$1, ');
 
@@ -207,6 +210,7 @@ function tick(){ const seg=plan[idx]; remaining=Math.max(0,(endAt-performance.no
   const f=k=>{ const key=idx+':'+k; if(flags[key]) return false; flags[key]=1; return true; };
   if(seg.type==='round'){ const r=DATA[S.day].rounds[seg.r];
     if(isSharp(r)&&s<=30&&seg.len>30&&f('sharp')){ sounds.sharp(); say('Last thirty. Fast one-twos.'); }
+    if(seg.r===0){ const el=seg.len-remaining, k=idx+':pivotAt'; if(flags[k]==null) flags[k]=20+Math.random()*10; if(el>=flags[k]){ flags[k]+=20+Math.random()*10; if(remaining>12){ sounds.pivot(); pivotUntil=performance.now()+1800; } } }
     if(s<=10&&f('ten')) sounds.ten(); }
   if((seg.type==='rest'||seg.type==='warm')&&s<=3&&s>=1&&f('b'+s)) sounds.tick();
   if(seg.type==='rest'&&s<=10&&f('ten')) sounds.ten();
@@ -229,6 +233,7 @@ function render(){
   $('clock').classList.toggle('warn', seg.type==='round'&&remaining<=10&&remaining>0);
   const r = seg.type==='round'?d.rounds[seg.r]:null;
   $('alert').hidden = !(r&&isSharp(r)&&remaining<=30&&running);
+  $('pivot').hidden = !(running&&performance.now()<pivotUntil);
   $('go').textContent = running?'Pause':(seg.type==='done'?'Start again':(idx===0&&remaining===seg.len?'Start':'Resume'));
   // pips
   const pips=$('pips'); if(pips.children.length!==d.rounds.length){ pips.innerHTML=d.rounds.map(()=>'<div class="pip"><div class="fill"></div></div>').join(''); }
